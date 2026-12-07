@@ -9,7 +9,7 @@ npm run typecheck
 npm pack --dry-run
 ```
 
-`index.ts` registers `/markdown`, `lib/sources.ts` extracts previewable content from the current branch, and `lib/viewer.ts` renders the temporary terminal view. Keep the viewer display-only: do not read files, call tools, add to session history, or change global UI settings.
+`index.ts` registers `/markdown` and the assistant-only Markdown transformer in `lib/style.ts`. `lib/sources.ts` extracts previewable content from the current branch, and `lib/viewer.ts` renders the temporary terminal view. Keep both surfaces display-only: do not read files, call tools, add to session history, or change global UI settings.
 
 ## Releasing
 

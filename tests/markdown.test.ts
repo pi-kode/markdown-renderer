@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { initTheme, type ExtensionAPI, type ExtensionCommandContext, type SessionEntry, type Theme } from '@earendil-works/pi-coding-agent';
-import { getCapabilities, setCapabilities, visibleWidth } from '@earendil-works/pi-tui';
+import { initTheme, getMarkdownTheme, type ExtensionAPI, type ExtensionCommandContext, type SessionEntry, type Theme } from '@earendil-works/pi-coding-agent';
+import { Markdown, getCapabilities, setCapabilities, visibleWidth } from '@earendil-works/pi-tui';
 import install from '../index.ts';
 import { fileSnapshots, latestReply } from '../lib/sources.ts';
+import { styleMarkdown } from '../lib/style.ts';
 
 const text = (value: string) => ({ type: 'text', text: value });
 const entry = (message: object) => ({ type: 'message', message }) as SessionEntry;
@@ -11,6 +12,35 @@ const assistant = (...content: object[]) => entry({ role: 'assistant', content }
 const call = (id: string, name: string, args: object) => ({ type: 'toolCall', id, name, arguments: args });
 const result = (toolCallId: string, toolName: string, body: string, isError = false, ...rest: object[]) =>
   entry({ role: 'toolResult', toolCallId, toolName, isError, content: [text(body), ...rest] });
+
+test('assistant replies render in the compact layout while other surfaces keep pi styling', () => {
+  initTheme('dark');
+  install({ registerCommand() {}, registerMarkdownTransformer() {} });
+  const sample = '# Top\n\n### Section\n\n```ts\nconst x = 1\n```\n\n---\n\n> ### Quoted\n\n#### Sub\n\n- [x] Done';
+  const theme = () => getMarkdownTheme();
+  const plain = (markdown: Markdown) => markdown.render(60).map(line => line.trimEnd()).join('\n').replace(/\x1b\[[0-9;]*m/g, '');
+  const assistant = new Markdown(sample, 0, 0, theme(), undefined, { transform: styleMarkdown });
+  const rendered = plain(assistant);
+  assert.doesNotMatch(rendered, /^#/m);
+  assert.doesNotMatch(rendered, /```/);
+  assert.match(rendered, /^const x = 1$/m);
+  assert.match(rendered, /^---$/m);
+  assert.match(rendered, /☑ Done/);
+  assert.match(rendered, /│ Quoted/);
+  assert.doesNotMatch(rendered, /│ ###/);
+  assert.deepEqual(assistant.render(60), assistant.render(60));
+
+  const headingColor = /^\x1b\[[0-9;]*m/.exec(theme().heading('X'))![0];
+  assert.ok(assistant.render(60).every(line => !line.includes(headingColor)));
+
+  const user = new Markdown(sample, 0, 1, theme(), { color: (text: string) => text }, { transform: (text: string) => text });
+  const userRendered = plain(user);
+  assert.match(userRendered, /### Section/);
+  assert.match(userRendered, /```/);
+
+  const thinking = new Markdown(sample, 0, 0, theme(), { italic: true }, { transform: (text: string) => text });
+  assert.match(plain(thinking), /### Section/);
+});
 
 test('latest reply uses only assistant text on the supplied branch', () => {
   const branch = [assistant(text('Old')), assistant(text('# New'), { type: 'thinking', thinking: 'hidden' }, text('Body'))];
@@ -50,10 +80,41 @@ test('only matching successful Markdown reads produce file snapshots', () => {
   assert.deepEqual(fileSnapshots(branch.slice(1)), [{ title: 'guide.MD', body: '# Updated' }]);
 });
 
+test('inline formatting is display-only, assistant-scoped, and also supports streaming', () => {
+  type Registration = Parameters<ExtensionAPI['registerMarkdownTransformer']>;
+  let registration: Registration | undefined;
+  install({ registerCommand() {}, registerMarkdownTransformer: (...args) => { registration = args; } });
+  assert.ok(registration);
+  const [transform, options] = registration;
+  assert.deepEqual(options, { messageTypes: ['assistant'] });
+  const source = '### Section\n\n- [x] Done\n- [ ] Next';
+  const branch = [assistant(text(source))];
+  assert.equal(transform(source, { messageType: 'assistant', isStreaming: true, availableWidth: 80 }), '## Section\n\n- ☑ Done\n- ☐ Next');
+  assert.equal(latestReply(branch)?.body, source);
+});
+
+test('terminal style preserves fenced, indented, nested, quoted, and inline examples', () => {
+  const samples = [
+    '```md\n### Heading\n- [x] Not a task\n```',
+    '~~~\n### Unfinished fence\n- [x] Still code',
+    '    ### Indented code\n    - [x] Indented code',
+    '> ### Quoted heading\n> - [x] Quoted task',
+    '- Parent\n  - [x] Nested task',
+    '[x] Inline text and `### Inline code`',
+    '<!--\n### Comment\n- [ ] Comment\n-->',
+  ].join('\n\n');
+  assert.equal(styleMarkdown(samples), samples);
+  const completeExamples = samples.replace('Still code', 'Still code\n~~~');
+  const body = `### Actual section\n\n${completeExamples}\n\n1. [X] Done\n2. [ ] Pending\n`;
+  const styled = `## Actual section\n\n${completeExamples}\n\n1. ☑ Done\n2. ☐ Pending\n`;
+  assert.equal(styleMarkdown(body), styled);
+  assert.equal(styleMarkdown(styled), styled);
+});
+
 function harness(branch: SessionEntry[] = []) {
   type Command = Parameters<ExtensionAPI['registerCommand']>[1];
   const commands = new Map<string, Command>();
-  install({ registerCommand: (name, value) => commands.set(name, value) });
+  install({ registerCommand: (name, value) => commands.set(name, value), registerMarkdownTransformer() {} });
   const notices: string[] = [];
   const screens: (readonly string[])[] = [];
   const keys: Record<string, string> = { pgdown: 'tui.select.pageDown', pgup: 'tui.select.pageUp' };
@@ -101,13 +162,15 @@ test('command renders, scrolls, reflows and dismisses a themed preview', async t
   setCapabilities({ ...capabilities, hyperlinks: true });
   t.after(() => setCapabilities(capabilities));
   const body = ['# Preview heading', '', '**Important** [link](https://example.com)\x1b[2J', '',
-    ...Array.from({ length: 20 }, (_, i) => `- Step ${i + 1}`)].join('\n');
+    ...Array.from({ length: 20 }, (_, i) => `- [${i ? ' ' : 'x'}] Step ${i + 1}`)].join('\n');
   const h = harness([assistant(text(body))]);
   assert.deepEqual([...h.commands.keys()], ['markdown']);
   await h.run('');
   const [first, second, back] = h.screens;
   assert.match(first.join('\n'), /Preview heading/);
   assert.match(first.join('\n'), /Important.*\\u001b\[2J/);
+  assert.match(first.join('\n'), /☑.*Step 1/);
+  assert.match(first.join('\n'), /☐.*Step 2/);
   assert.doesNotMatch(first.join('\n'), /# Preview heading|\*\*Important\*\*|\x1b(?:\]8|\[2J)/);
   assert.match(second.at(-1)!, /Lines 9–16/);
   assert.ok(second.every(line => visibleWidth(line) <= 40));

@@ -1,8 +1,12 @@
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import { fileSnapshots, latestReply, type MarkdownSnapshot } from './lib/sources.ts';
 import { showMarkdown, singleLine } from './lib/viewer.ts';
+import { styleMarkdown } from './lib/style.ts';
+import { installCompactAssistantRendering } from './lib/compact.ts';
 
-export default function install(pi: Pick<ExtensionAPI, 'registerCommand'>): void {
+export default function install(pi: Pick<ExtensionAPI, 'registerCommand' | 'registerMarkdownTransformer'>): void {
+  installCompactAssistantRendering();
+  pi.registerMarkdownTransformer(styleMarkdown, { messageTypes: ['assistant'] });
   pi.registerCommand('markdown', {
     description: 'Preview Markdown: /markdown [paste|file]',
     handler: async (args, ctx) => {

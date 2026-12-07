@@ -1,6 +1,8 @@
 # @pi-kode/markdown-renderer
 
-Open a scrollable, themed Markdown preview inside pi's terminal UI. The viewer uses pi's native Markdown renderer for headings, lists, tables, links, and fenced code. It does not open a browser, fetch images, or require another extension.
+Render assistant replies inline in pi's terminal, or open a scrollable Markdown viewer. Once the extension is loaded, assistant replies use a compact terminal layout: headings are bold without `#` markers, fenced code renders as highlighted lines with no fence or indent, rules are `---`, and top-level task lists use `☑` / `☐` glyphs. No `/markdown` command is needed for inline rendering. Pi still renders tables, links, and quotes, and the `/markdown` viewer keeps pi's styling. Originals in the session and model context stay unchanged.
+
+The inline layout is applied by patching `Markdown.prototype.renderToken` from `@earendil-works/pi-tui` when the extension loads, scoped to assistant messages (the hook pi exposes only transforms source text). Only assistant text is affected; user messages, thinking blocks, and the `/markdown` viewer keep pi's styling. This is not a supported pi API and is validated against pi 1.8.x; the source-text transformer remains as a fallback and supplies the checkbox glyphs.
 
 ## Install
 
@@ -24,6 +26,6 @@ Use the arrow keys or Page Up and Page Down to scroll, Home and End to jump, and
 
 Ask pi to read the file first, then run `/markdown file` and choose the path. The viewer recognizes direct `read` and `Read` calls for `.md`, `.markdown`, `.mdown`, and `.mkd` files (case-insensitive). A preview is a **snapshot**, not a fresh read: it may be partial, truncated, or stale. Failed and denied calls do not add snapshots. Results that aren't recorded as individual tool messages (such as nested calls inside codemode) are not available in the picker.
 
-The viewer registers only `/markdown`. It never opens a file or invokes a tool, so `@pi-kode/permissions` still governs file reads when installed. It can coexist with the rendered `ExitPlanMode` review and does not change chat rendering or any other extension's tools and commands.
+The display hook applies only to assistant replies and chains with other Markdown transformers. `/markdown` is the only command this extension registers. The viewer never opens a file or invokes a tool, so `@pi-kode/permissions` still governs file reads when installed. The permissions extension's plan review works alongside it independently.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for development and release instructions.

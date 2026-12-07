@@ -1,6 +1,7 @@
 import { getMarkdownTheme, type ExtensionCommandContext } from '@earendil-works/pi-coding-agent';
 import { Markdown, matchesKey, truncateToWidth } from '@earendil-works/pi-tui';
 import type { MarkdownSnapshot } from './sources.ts';
+import { styleMarkdown } from './style.ts';
 
 export function terminalText(text: string): string {
   return text.replace(/\r\n/g, '\n').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g,
@@ -14,7 +15,7 @@ export function singleLine(text: string): string {
 
 export function showMarkdown(ctx: ExtensionCommandContext, snapshot: MarkdownSnapshot): Promise<void> {
   return ctx.ui.custom<void>((tui, theme, keys, done) => {
-    const markdown = new Markdown(terminalText(snapshot.body), 0, 0, getMarkdownTheme());
+    const markdown = new Markdown(terminalText(styleMarkdown(snapshot.body)), 0, 0, getMarkdownTheme());
     let offset = 0;
     let pageSize = 1;
     let lastOffset = 0;

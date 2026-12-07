@@ -15,4 +15,18 @@ npm pack --dry-run
 
 The [Publish workflow](.github/workflows/publish.yaml) follows the sibling packages. It validates `vX.X.X-release` against the package version and `@pi-kode` scope, runs tests and typechecking on Node 24, then publishes publicly with npm provenance. The publish job uses the `npm-publish` environment and npm Trusted Publishing (no npm token).
 
-Before the first release, configure the GitHub `npm-publish` environment with the required reviewers and configure npm Trusted Publishing for `pi-kode/markdown-renderer`, workflow filename `publish.yaml`, and environment `npm-publish`. Once `package.json` has the intended version on the default branch, push a matching annotated tag (for example `v0.1.0-release`) and approve the environment deployment when prompted.
+### First publish (bootstrap)
+
+The package starts at `0.0.0` so it can be created on npm before configuring Trusted Publishing. Authenticate with an npm account that can publish to the `@pi-kode` scope, then publish locally:
+
+```sh
+npm login
+npm whoami
+npm publish --access public
+```
+
+This runs tests and typechecking through `prepublishOnly`. The bootstrap publish does not use provenance; subsequent GitHub Actions releases do.
+
+### Subsequent releases
+
+After the bootstrap publish, configure the GitHub `npm-publish` environment with the required reviewers and configure npm Trusted Publishing in the package settings for `pi-kode/markdown-renderer`, workflow filename `publish.yaml`, and environment `npm-publish`. Bump `package.json` to the next version on the default branch, push a matching annotated tag (for example `v0.1.0-release`), and approve the environment deployment when prompted. Do not tag `v0.0.0-release` after publishing locally: npm versions cannot be republished.
